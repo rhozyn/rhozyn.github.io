@@ -1,0 +1,37 @@
+name: Refresh contribution data
+
+on:
+  schedule:
+    # Rolling window: refresh every 6 hours so the track stays current.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/refresh_contributions.py
+      - .github/workflows/refresh.yml
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch contribution graph
+        run: python scripts/refresh_contributions.py rhozyn data.json
+      - name: Commit if changed
+        run: |
+          git config user.name "contribution-racer-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data.json
+          if git diff --cached --quiet; then
+            echo "data.json unchanged"
+          else
+            git commit -m "Update contribution track data"
+            git push
+          fi
