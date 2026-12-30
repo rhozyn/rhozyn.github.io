@@ -54,6 +54,14 @@
     justify-content:center;background:radial-gradient(ellipse at 50% 120%,rgba(20,34,26,.9),rgba(8,10,14,.95));
     transition:opacity .5s;text-align:center;padding:20px}
   #overlay.hidden{opacity:0;pointer-events:none}
+  .userbox{display:flex;gap:8px;align-items:center;margin:18px 0 4px}
+  .userbox input{background:#0d1117;border:1px solid #2c3947;border-radius:8px;color:var(--text);
+    padding:10px 14px;font-size:14px;font-family:inherit;width:250px;outline:none}
+  .userbox input:focus{border-color:var(--accent)}
+  .userbox button{background:#16211a;border:1px solid var(--hud-border);border-radius:8px;color:var(--accent);
+    padding:10px 16px;font-size:13px;font-weight:700;letter-spacing:1px;cursor:pointer;font-family:inherit}
+  .userbox button:hover{background:#1c2b21}
+  #usermsg{font-size:12px;color:var(--dim);min-height:16px;margin-bottom:8px}
   #overlay h1{font-size:min(8vw,64px);font-weight:900;letter-spacing:6px;
     background:linear-gradient(180deg,#e8eef2 30%,var(--accent));-webkit-background-clip:text;
     background-clip:text;color:transparent}
@@ -122,17 +130,23 @@
 
 <div id="overlay">
   <h1>CONTRIBUTION RACER</h1>
-  <div class="sub">The contribution history of <b>github.com/rhozyn</b> — as a race circuit. Every day of
-    your contribution graph becomes a block beside the track: the more contributions, the taller the block.
+  <div class="sub">Any GitHub profile's contribution history — as a race circuit. Every day of the
+    contribution graph becomes a block beside the track: the more contributions, the taller the block.
     Stay on the asphalt (off-road costs grip and speed), hit all three checkpoints and cross the line to set
     a lap time. Best times are saved on this device.</div>
+  <div class="userbox" id="userbox">
+    <input id="ghuser" maxlength="39" placeholder="Any GitHub username" autocomplete="off" spellcheck="false">
+    <button id="ghgo" type="button">LOAD TRACK</button>
+    <button id="ghdef" type="button" title="Back to the default track">DEFAULT</button>
+  </div>
+  <div id="usermsg"></div>
   <div class="controls">
     <span><b>W / ↑</b> Throttle</span><span><b>S / ↓</b> Brake / Reverse</span>
     <span><b>A D / ← →</b> Steer</span><span><b>Space</b> Handbrake (drift)</span>
     <span><b>Shift</b> Nitro</span><span><b>C</b> Camera · <b>R</b> Respawn on track</span>
   </div>
   <div class="go">PRESS ANY KEY TO START</div>
-  <div class="brand">Three.js · GitHub Pages · data: github.com/rhozyn (rolling 52-week view)</div>
+  <div class="brand">Three.js · GitHub Pages · live graph from github.com (rolling 52-week view)</div>
 </div>
 
 <div id="err"></div>
@@ -816,6 +830,7 @@
   }
 
   addEventListener("keydown", e => {
+    if (e.target && (e.target.id === "ghuser" || e.target.tagName === "INPUT")) return;
     if (!started) { startGame(); return; }
     keys[e.code] = true;
     if (e.code === "KeyC") camMode = (camMode + 1) % 3;
@@ -906,6 +921,7 @@
 
   /* ---------- Load data (dynamic, rolling) ---------- */
   let lastGenerated = null;
+  let customUser = null; // set when a profile was loaded manually via the start screen
   function simulatedData() {
     // Deterministic fallback when data.json is missing (SIM mode).
     const cells = [], weeks = 53;
@@ -927,7 +943,7 @@
 
   function applyData(data, live) {
     track = buildTrack(data);
-    elSrc.textContent = (live ? "Live · github.com/rhozyn" : "SIM mode (offline)") +
+    elSrc.textContent = (live ? "Live · github.com/" + (data.user || "unknown") : "SIM mode (offline)") +
       (data.generated !== "sim" ? " · " + data.generated.slice(0, 10) : "");
     elDot.classList.toggle("sim", !live);
     elTotal.textContent = data.total.toLocaleString("en-US");
@@ -938,6 +954,7 @@
   }
 
   function fetchData(firstLoad) {
+    if (customUser) return; // a manually loaded profile owns the track until DEFAULT is pressed
     fetch("data.json?t=" + Date.now(), { cache: "no-store" })
       .then(r => { if (!r.ok) throw 0; return r.json(); })
       .then(d => {
@@ -952,6 +969,89 @@
   }
   fetchData(true);
   setInterval(fetchData, 5 * 60 * 1000); // rolling: re-check every 5 min
+
+  /* ---------- Race any GitHub user (live graph fetch) ---------- */
+  const GH_USER_RE = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
+  const PROXIES = [
+    u => "https://corsproxy.io/?url=" + encodeURIComponent(u),
+    u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u),
+    u => "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(u),
+  ];
+
+  // Same grammar as scripts/refresh_contributions.py: <td data-date data-level
+  // class="ContributionCalendar-day"> plus a following <tool-tip> with the count.
+  function parseContribSvg(svg) {
+    const cells = [];
+    const re = /<td[^>]*data-date="(\d{4}-\d{2}-\d{2})"[^>]*data-level="(\d)"[^>]*class="ContributionCalendar-day">/g;
+    let m;
+    while ((m = re.exec(svg))) {
+      const iso = m[1], level = Math.min(parseInt(m[2], 10), 4);
+      const d = new Date(iso + "T12:00:00Z");
+      if (isNaN(d.getTime())) continue;
+      const body = svg.slice(m.index + m[0].length, m.index + m[0].length + 800);
+      const cm = body.match(/>\s*(No|[\d,]+)\s+contributions?\s+on\s/i) || body.match(/([\d,]+)\s+contribution/);
+      const count = cm ? (cm[1].toLowerCase() === "no" ? 0 : parseInt(cm[1].replace(/,/g, ""), 10)) : (level ? 1 : 0);
+      cells.push({ date: iso, weekday: (d.getUTCDay() + 6) % 7, level, count });
+    }
+    const byDate = new Map();
+    for (const c of cells) byDate.set(c.date, c);
+    const uniq = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+    if (uniq.length < 50) return null;
+    const d0 = new Date(uniq[0].date + "T12:00:00Z");
+    let weeks = 0;
+    for (const c of uniq) { c.week = Math.round((new Date(c.date + "T12:00:00Z") - d0) / 6048e5); weeks = Math.max(weeks, c.week + 1); }
+    return {
+      user: null, generated: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+      first_date: uniq[0].date, last_date: uniq[uniq.length - 1].date,
+      total: uniq.reduce((a, c) => a + c.count, 0), weeks, cells: uniq,
+    };
+  }
+
+  async function fetchContribSvg(user) {
+    const url = "https://github.com/users/" + encodeURIComponent(user) + "/contributions";
+    for (const px of PROXIES) {
+      try {
+        const ctrl = new AbortController();
+        const to = setTimeout(() => ctrl.abort(), 8000);
+        const r = await fetch(px(url), { signal: ctrl.signal });
+        clearTimeout(to);
+        if (!r.ok) continue;
+        const txt = await r.text();
+        if (txt.indexOf("ContributionCalendar-day") !== -1) return txt;
+      } catch (e) { /* proxy unreachable — try the next one */ }
+    }
+    return null;
+  }
+
+  const ghIn = document.getElementById("ghuser");
+  const userMsg = document.getElementById("usermsg");
+  async function loadGithubUser(name) {
+    const user = (name || "").trim();
+    if (!GH_USER_RE.test(user)) { userMsg.textContent = "Invalid username."; return; }
+    userMsg.textContent = "Loading @" + user + " …";
+    let d = null;
+    try {
+      const svg = await fetchContribSvg(user);
+      d = svg && parseContribSvg(svg);
+    } catch (e) { d = null; }
+    if (!d) {
+      userMsg.textContent = "Could not load the graph for @" + user + " (not found, or all CORS proxies blocked). Try again.";
+      return;
+    }
+    d.user = user;
+    customUser = user;
+    applyData(d, true);
+    userMsg.textContent = "@" + user + " loaded — " + d.total.toLocaleString("en-US") + " contributions. Press any key to race.";
+  }
+
+  // keep typing in the box from starting the game
+  document.getElementById("userbox").addEventListener("pointerdown", e => e.stopPropagation());
+  document.getElementById("ghgo").addEventListener("click", () => loadGithubUser(ghIn.value));
+  ghIn.addEventListener("keydown", e => { if (e.key === "Enter") loadGithubUser(ghIn.value); });
+  document.getElementById("ghdef").addEventListener("click", () => {
+    customUser = null; ghIn.value = ""; userMsg.textContent = "";
+    fetchData(true);
+  });
 
   /* ---------- Start / Pause / Countdown ---------- */
   const overlay = document.getElementById("overlay");

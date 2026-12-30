@@ -63,6 +63,9 @@ def main() -> int:
         print("usage: refresh_contributions.py <user> [output] [--input FILE]", file=sys.stderr)
         return 2
     user = sys.argv[1]
+    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}", user):
+        print(f"invalid GitHub username: {user!r}", file=sys.stderr)
+        return 2
     out = sys.argv[2] if len(sys.argv) > 2 and not sys.argv[2].startswith("--") else "data.json"
     inp = None
     if "--input" in sys.argv:
