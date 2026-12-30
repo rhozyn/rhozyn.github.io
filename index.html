@@ -630,15 +630,23 @@
 
     const samples = buildRoadSamples(halfW, halfZ);
 
-    // cell coordinates; blocks near the road are skipped so the circuit stays clear
+    // cell coordinates; blocks that would sit on the road are nudged to just
+    // outside the corridor (kept as scenery + collision) instead of deleted
+    const need = ROAD_HW + PAD / 2 + 0.8;
     for (const c of data.cells) {
       c.x = (c.week - (data.weeks - 1) / 2) * CELL;
       c.z = (c.weekday - 3) * CELL;
+      c.solid = c.level >= 1;
+      if (!c.solid) continue;
       const i = nearestSampleIdx(samples, c.x, c.z);
       const s = samples[i];
-      const d = Math.hypot(c.x - s.x, c.z - s.z);
-      const lateral = Math.abs((c.x - s.x) * s.rx + (c.z - s.z) * s.rz);
-      c.solid = c.level >= 1 && lateral > ROAD_HW + PAD / 2 + 0.8;
+      const lat = (c.x - s.x) * s.rx + (c.z - s.z) * s.rz;
+      if (Math.abs(lat) < need) {
+        const sgn = lat >= 0 ? 1 : -1;
+        const push = need - Math.abs(lat) + 0.3;
+        c.x += s.rx * sgn * push;
+        c.z += s.rz * sgn * push;
+      }
     }
 
     // pads plane (graph grid + month labels)
