@@ -31,12 +31,12 @@ jobs:
         run: python scripts/refresh_contributions.py "${{ github.event.inputs.user || 'rhozyn' }}" data.json
       - name: Commit if changed
         run: |
-          git config user.name "contribution-obby-bot"
+          git config user.name "contribution-stunt-bot"
           git config user.email "bot@users.noreply.github.com"
           git add data.json
           if git diff --cached --quiet; then
             echo "data.json unchanged"
           else
-            git commit -m "Update contribution track data"
+            git commit -m "Update contribution world data"
             git push
           fi

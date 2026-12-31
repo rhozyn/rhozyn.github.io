@@ -3,33 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>CONTRIBUTION OBBY — a photorealistic GitHub parkour world</title>
-<meta name="description" content="A Roblox-style obby through a photorealistic canyon generated live from any GitHub user's contribution graph. Every contribution is a platform, every week is a checkpoint.">
+<title>CONTRIBUTION STUNT — hyper-real stunt driving on a GitHub contribution world</title>
+<meta name="description" content="A hyper-realistic stunt driving game. Pick a vehicle, drop down a ski-jump ramp and smash through a photoreal world built live from any GitHub user's contribution graph. Real damage, real crashes.">
 <style>
   :root{
-    --panel:rgba(14,13,12,.62);
-    --panel-border:rgba(255,196,110,.26);
-    --text:#f3ede4;
-    --dim:#b3a795;
-    --accent:#ffb347;
-    --accent2:#39d353;
-    --danger:#ff5d4a;
-    --shadow:0 10px 34px rgba(0,0,0,.45);
+    --panel:rgba(13,12,11,.66);
+    --panel-border:rgba(255,190,110,.24);
+    --text:#f4efe6;
+    --dim:#b0a493;
+    --accent:#ffab3d;
+    --green:#3ddc68;
+    --danger:#ff5340;
+    --shadow:0 12px 40px rgba(0,0,0,.5);
   }
   *{margin:0;padding:0;box-sizing:border-box}
-  html,body{width:100%;height:100%;overflow:hidden;background:#120d0a;color:var(--text);
+  html,body{width:100%;height:100%;overflow:hidden;background:#0d0a08;color:var(--text);
     font-family:"Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;
     -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-  input,textarea{user-select:text;-webkit-user-select:text}
+  input{user-select:text;-webkit-user-select:text}
   #gl{position:fixed;inset:0;display:block;width:100%;height:100%}
+
+  /* cinematic grade + grain */
   #grade{position:fixed;inset:0;z-index:3;pointer-events:none;
-    background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 48%,rgba(12,6,2,.5) 100%)}
-  #grade::after{content:"";position:absolute;inset:0;opacity:.055;mix-blend-mode:overlay;
-    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")}
-  #flash{position:fixed;inset:0;z-index:8;pointer-events:none;opacity:0;transition:opacity .35s ease-out;
-    background:radial-gradient(ellipse at center,rgba(255,80,40,.0) 30%,rgba(255,60,20,.55) 100%)}
+    background:radial-gradient(ellipse at 50% 44%,rgba(0,0,0,0) 52%,rgba(10,5,2,.46) 100%)}
+  #grade::after{content:"";position:absolute;inset:0;opacity:.05;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")}
+  #flash{position:fixed;inset:0;z-index:8;pointer-events:none;opacity:0;transition:opacity .4s ease-out;
+    background:radial-gradient(ellipse at center,rgba(255,90,50,0) 32%,rgba(255,55,20,.6) 100%)}
   #flash.on{opacity:1;transition:none}
-  #flash.gold{background:radial-gradient(ellipse at center,rgba(255,210,120,.0) 35%,rgba(255,190,80,.5) 100%)}
+  #flash.white{background:radial-gradient(ellipse at center,rgba(255,255,255,0) 40%,rgba(255,240,210,.5) 100%)}
 
   .panel{background:var(--panel);border:1px solid var(--panel-border);border-radius:14px;
     backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:var(--shadow)}
@@ -38,40 +40,59 @@
   /* ---------- HUD ---------- */
   #hud{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .5s}
   #hud.on{opacity:1}
-  #hud-tl{position:absolute;top:14px;left:14px;padding:11px 14px 10px;min-width:238px}
+  #hud-tl{position:absolute;top:14px;left:14px;padding:11px 14px 10px;min-width:250px}
   #hud-tl .who{display:flex;align-items:center;gap:10px;margin-bottom:9px}
   #avatar{width:38px;height:38px;border-radius:10px;border:1px solid rgba(255,255,255,.25);object-fit:cover;background:#222}
   #hud-user{font-size:14px;font-weight:700;letter-spacing:.3px}
-  #hud-sub{font-size:11px;color:var(--dim);margin-top:1px}
-  #hud-tl .stats{display:flex;gap:14px}
+  #hud-sub{font-size:10.5px;color:var(--dim);margin-top:1px}
+  #hud-tl .stats{display:flex;gap:14px;margin-bottom:9px}
   #hud-tl .stats div{display:flex;flex-direction:column;gap:2px}
-  #hud-tl .stats span{font-size:9px;letter-spacing:1.8px;color:var(--dim);font-weight:600}
-  #hud-tl .stats b{font-size:16px;font-variant-numeric:tabular-nums;font-weight:700}
-  #hud-tl .stats b em{font-style:normal;color:var(--dim);font-size:11px;font-weight:600}
+  #hud-tl .stats span{font-size:9px;letter-spacing:1.6px;color:var(--dim);font-weight:600}
+  #hud-tl .stats b{font-size:15px;font-variant-numeric:tabular-nums;font-weight:700}
+  #dmg-row{display:flex;align-items:center;gap:8px}
+  #dmg-row .lbl{white-space:nowrap}
+  #dmg-bar{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+  #dmg-fill{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,#57d977,#ffd23d 55%,#ff5340);transition:width .25s}
+  #dmg-val{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
 
-  #hud-tc{position:absolute;top:14px;left:50%;transform:translateX(-50%);padding:7px 22px 8px;text-align:center}
-  #st-time{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:1px;line-height:1.1;
+  #hud-tc{position:absolute;top:14px;left:50%;transform:translateX(-50%);padding:7px 20px 8px;text-align:center;min-width:210px}
+  #st-score{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:1px;line-height:1.1;
     text-shadow:0 2px 14px rgba(255,170,70,.35)}
+  #tc-sub{font-size:10px;color:var(--dim);letter-spacing:1.4px;margin-top:2px}
+  #tc-sub b{color:var(--accent)}
+
+  #airbox{position:absolute;top:86px;left:50%;transform:translateX(-50%) translateY(-6px);padding:6px 18px;border-radius:999px;
+    background:rgba(16,13,10,.72);border:1px solid rgba(120,200,255,.4);font-size:13px;font-weight:700;letter-spacing:.6px;
+    opacity:0;transition:opacity .2s,transform .2s;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #airbox.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  #airbox b{color:#8fd0ff}
 
   #hud-tr{position:absolute;top:14px;right:14px;padding:9px 11px 8px}
   #minimap{display:block;border-radius:5px;background:rgba(0,0,0,.35);margin-top:5px}
-  #map-info{font-size:10.5px;color:var(--dim);margin-top:5px;display:flex;justify-content:space-between;gap:12px}
-  #map-info b{color:var(--accent);font-weight:600}
+  #mm-info{font-size:10.5px;color:var(--dim);margin-top:5px;display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+  #mm-info b{color:var(--accent);font-weight:600}
+
+  #hud-br{position:absolute;bottom:14px;right:14px;padding:8px 10px 6px;text-align:center}
+  #speedo{display:block}
+  #spd-row{margin-top:2px}
+  #spd-val{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+  #spd-row .lbl{margin-left:4px}
 
   #hud-bl{position:absolute;bottom:14px;left:14px;padding:8px 12px;font-size:11.5px;color:var(--dim);line-height:1.75}
   #hud-bl b{color:var(--text);font-weight:600}
   kbd{display:inline-block;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);
     border-bottom-width:2px;border-radius:4px;padding:0 5px;font-family:inherit;color:var(--text);font-size:10.5px;margin:0 1px}
 
-  #toast{position:absolute;top:96px;left:50%;transform:translate(-50%,-8px);padding:8px 18px;border-radius:999px;
-    background:rgba(16,13,10,.72);border:1px solid rgba(255,196,110,.35);font-size:13px;font-weight:600;
-    letter-spacing:.4px;opacity:0;transition:opacity .25s,transform .25s;white-space:nowrap;backdrop-filter:blur(8px)}
+  #toast{position:absolute;top:120px;left:50%;transform:translate(-50%,-8px);padding:8px 18px;border-radius:999px;
+    background:rgba(16,13,10,.75);border:1px solid rgba(255,196,110,.35);font-size:13.5px;font-weight:700;
+    letter-spacing:.4px;opacity:0;transition:opacity .25s,transform .25s;white-space:nowrap;backdrop-filter:blur(8px);font-variant-numeric:tabular-nums}
   #toast.on{opacity:1;transform:translate(-50%,0)}
-  #toast.good{border-color:rgba(57,211,83,.55);color:#a7f3b9}
-  #toast.bad{border-color:rgba(255,93,74,.55);color:#ffb3a8}
+  #toast.good{border-color:rgba(61,220,104,.55);color:#a9f5bd}
+  #toast.bad{border-color:rgba(255,83,64,.55);color:#ffb0a4}
+  #toast.rec{border-color:rgba(143,208,255,.6);color:#bfe3ff}
 
-  #count{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%) scale(.8);font-size:min(20vw,150px);
-    font-weight:900;color:#fff;opacity:0;text-shadow:0 6px 50px rgba(255,150,50,.75);transition:opacity .18s,transform .18s}
+  #count{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%) scale(.8);font-size:min(22vw,160px);
+    font-weight:900;color:#fff;opacity:0;text-shadow:0 6px 60px rgba(255,150,50,.8);transition:opacity .16s,transform .16s}
   #count.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
   #count.go{color:#ffcf6e}
 
@@ -79,58 +100,90 @@
   .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:22px;
     transition:opacity .45s;overflow:auto}
   .overlay.hidden{opacity:0;pointer-events:none}
-  .overlay.dark{background:radial-gradient(ellipse at 50% 115%,rgba(96,44,14,.30),rgba(10,7,5,.64) 62%)}
-  #start .wrap,#pause .wrap,#win .wrap{text-shadow:0 2px 18px rgba(0,0,0,.75)}
+  .overlay.dark{background:radial-gradient(ellipse at 50% 115%,rgba(96,44,14,.32),rgba(9,6,4,.68) 62%)}
+  #start .wrap,#pause .wrap,#results .wrap{text-shadow:0 2px 18px rgba(0,0,0,.75)}
 
-  #start .wrap{max-width:780px;width:100%;text-align:center}
+  #start .wrap{max-width:820px;width:100%;text-align:center}
   .kicker{font-size:11px;letter-spacing:4px;color:var(--accent);font-weight:700;margin-bottom:14px}
-  #start h1{font-size:min(10.5vw,78px);font-weight:900;letter-spacing:3px;line-height:.95;
-    background:linear-gradient(180deg,#fff7ea 18%,#ffb347 62%,#c9622a 100%);
+  #start h1{font-size:min(10.5vw,76px);font-weight:900;letter-spacing:3px;line-height:.95;
+    background:linear-gradient(180deg,#fff7ea 18%,#ffab3d 62%,#c95f22 100%);
     -webkit-background-clip:text;background-clip:text;color:transparent;
-    filter:drop-shadow(0 6px 30px rgba(255,140,50,.28))}
-  #start h1 span{display:block;font-size:.62em;letter-spacing:12px;margin-top:4px}
-  #start .lead{color:var(--dim);font-size:15px;line-height:1.65;max-width:610px;margin:16px auto 22px}
-  .userbox{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:8px}
+    filter:drop-shadow(0 6px 30px rgba(255,140,50,.3))}
+  #start h1 span{display:block;font-size:.5em;letter-spacing:14px;margin-top:6px;color:var(--green);
+    -webkit-text-fill-color:var(--green);filter:none;text-shadow:0 0 24px rgba(61,220,104,.35)}
+  #start .lead{color:var(--dim);font-size:15px;line-height:1.65;max-width:640px;margin:16px auto 22px}
+  .userbox{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:10px}
   .userbox .at{color:var(--dim);font-size:20px;font-weight:700;margin-right:-4px}
   .userbox input{background:rgba(12,10,8,.8);border:1px solid rgba(255,255,255,.18);border-radius:11px;color:var(--text);
     padding:13px 16px;font-size:16px;font-family:inherit;width:240px;outline:none;transition:border-color .2s}
-  .userbox input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(255,179,71,.15)}
+  .userbox input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(255,171,61,.15)}
   .btn{border:none;border-radius:11px;padding:13px 22px;font-family:inherit;font-size:13.5px;font-weight:800;
     letter-spacing:1.6px;cursor:pointer;transition:transform .12s,filter .2s,background .2s}
   .btn:active{transform:scale(.97)}
-  .btn.primary{background:linear-gradient(180deg,#ffc267,#f08b2e);color:#241305;box-shadow:0 8px 28px rgba(240,140,50,.35)}
+  .btn.primary{background:linear-gradient(180deg,#ffc267,#f0842e);color:#241305;box-shadow:0 8px 28px rgba(240,132,46,.35)}
   .btn.primary:hover{filter:brightness(1.08)}
+  .btn.green{background:linear-gradient(180deg,#63e88a,#22b04d);color:#04180a;box-shadow:0 8px 28px rgba(34,176,77,.3)}
   .btn.ghost{background:rgba(255,255,255,.08);color:var(--text);border:1px solid rgba(255,255,255,.2)}
   .btn.ghost:hover{background:rgba(255,255,255,.14)}
-  #start-msg{min-height:20px;font-size:12.5px;color:var(--dim);margin-bottom:12px}
-  #start-msg.err{color:#ffb3a8}
+  #start-msg{min-height:20px;font-size:12.5px;color:var(--dim);margin-bottom:14px}
+  #start-msg.err{color:#ffb0a4}
   #start-stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:22px}
   #start-stats .stat{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.11);border-radius:11px;
-    padding:9px 15px;min-width:96px}
+    padding:9px 15px;min-width:100px}
   #start-stats .stat b{display:block;font-size:19px;font-variant-numeric:tabular-nums;color:var(--accent)}
   #start-stats .stat span{font-size:9.5px;letter-spacing:1.8px;color:var(--dim);font-weight:600}
-  .controls{display:grid;grid-template-columns:repeat(2,auto);gap:7px 26px;justify-content:center;
+  .controls{display:grid;grid-template-columns:repeat(3,auto);gap:7px 26px;justify-content:center;
     font-size:12.5px;color:var(--dim);margin-bottom:24px;text-align:left}
   .controls b{color:var(--text);font-weight:600}
-  #btn-play{font-size:16px;padding:16px 38px;letter-spacing:3px}
   .fineprint{margin-top:18px;font-size:11px;color:#8a7f70;letter-spacing:.4px}
 
   /* loading */
-  #loading .wrap{width:min(520px,92vw);text-align:center}
+  #loading .wrap{width:min(540px,92vw);text-align:center}
   #loading h2{font-size:13px;letter-spacing:4px;color:var(--accent);font-weight:800;margin-bottom:14px}
   #load-step{font-size:15px;color:var(--text);margin-bottom:14px;min-height:22px}
   #load-bar{height:6px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
-  #load-fill{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,#f08b2e,#ffd98a);transition:width .2s}
+  #load-fill{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,#f0842e,#ffd98a);transition:width .2s}
   #load-tip{font-size:12px;color:var(--dim);margin-top:16px;line-height:1.6;min-height:38px}
 
-  /* pause + win */
-  #pause .wrap,#win .wrap{text-align:center;max-width:560px;width:100%}
-  #pause h2,#win h2{font-size:min(9vw,54px);font-weight:900;letter-spacing:4px;margin-bottom:8px}
-  #win h2{background:linear-gradient(180deg,#fff8ec,#ffb347 70%,#d2691e);-webkit-background-clip:text;background-clip:text;color:transparent}
-  #pause .sub,#win .sub{color:var(--dim);font-size:14px;margin-bottom:24px}
+  /* garage */
+  #garage{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:0;transition:opacity .5s;display:flex;flex-direction:column;justify-content:flex-end;padding:18px}
+  #garage.on{opacity:1}
+  #garage.on .g-el{pointer-events:auto}
+  #garage-top{position:absolute;top:16px;left:50%;transform:translateX(-50%);text-align:center}
+  #garage-top .kicker{margin-bottom:6px}
+  #g-name{font-size:min(7vw,44px);font-weight:900;letter-spacing:2px;
+    background:linear-gradient(180deg,#fff8ec,#ffab3d 75%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #g-desc{font-size:12.5px;color:var(--dim);margin-top:4px;max-width:520px}
+  #g-stats{display:flex;gap:16px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+  #g-stats .gs{min-width:130px}
+  #g-stats .gs span{font-size:9px;letter-spacing:2px;color:var(--dim);font-weight:700;display:block;margin-bottom:3px}
+  #g-stats .bar{height:5px;border-radius:3px;background:rgba(255,255,255,.13);overflow:hidden}
+  #g-stats .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#ffab3d,#ffd98a);transition:width .3s}
+  #garage-bottom{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+  .vcard{width:118px;padding:10px 8px 9px;border-radius:13px;background:rgba(13,12,11,.72);border:1px solid rgba(255,255,255,.14);
+    cursor:pointer;text-align:center;transition:border-color .2s,transform .15s,background .2s;backdrop-filter:blur(8px)}
+  .vcard:hover{transform:translateY(-3px)}
+  .vcard.sel{border-color:var(--accent);background:rgba(60,36,12,.6);box-shadow:0 8px 30px rgba(255,150,50,.22)}
+  .vcard .swatch{width:100%;height:34px;border-radius:7px;margin-bottom:7px;border:1px solid rgba(255,255,255,.14)}
+  .vcard .nm{font-size:11px;font-weight:800;letter-spacing:.8px}
+  .vcard .cl{font-size:9px;color:var(--dim);letter-spacing:1.4px;margin-top:2px}
+  #g-nav{display:flex;gap:10px;align-items:center;margin-top:14px;justify-content:center}
+  #btn-go{font-size:15px;padding:15px 34px;letter-spacing:3px}
+  .g-hint{font-size:11px;color:var(--dim);letter-spacing:.6px;margin-top:10px;text-align:center}
+  .arrows{display:flex;gap:6px}
+  .arrows button{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);
+    color:var(--text);font-size:17px;cursor:pointer}
+  .arrows button:hover{background:rgba(255,255,255,.15)}
+
+  /* pause + results */
+  #pause .wrap,#results .wrap{text-align:center;max-width:600px;width:100%}
+  #pause h2,#results h2{font-size:min(9vw,52px);font-weight:900;letter-spacing:4px;margin-bottom:8px}
+  #results h2{background:linear-gradient(180deg,#fff8ec,#ffab3d 70%,#d2691e);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #results h2.wreck{background:linear-gradient(180deg,#ffd9d2,#ff5340 70%,#a02318);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #pause .sub,#results .sub{color:var(--dim);font-size:14px;margin-bottom:24px}
   .bigstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:26px}
   .bigstats div{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:13px 8px}
-  .bigstats b{display:block;font-size:22px;color:var(--accent);font-variant-numeric:tabular-nums}
+  .bigstats b{display:block;font-size:21px;color:var(--accent);font-variant-numeric:tabular-nums}
   .bigstats span{font-size:9.5px;letter-spacing:1.8px;color:var(--dim);font-weight:600}
   .row-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
   #err{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:20;display:none;max-width:90vw;
@@ -139,27 +192,34 @@
   /* touch controls */
   #touch{position:fixed;inset:0;z-index:6;pointer-events:none;display:none}
   body.touch #touch.on{display:block}
-  #joy{position:absolute;left:22px;bottom:22px;width:128px;height:128px;border-radius:50%;pointer-events:auto;
-    background:rgba(20,16,12,.45);border:1px solid rgba(255,196,110,.35);touch-action:none}
-  #joy-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;
-    background:rgba(255,190,100,.55);border:1px solid rgba(255,255,255,.5);box-shadow:0 4px 16px rgba(0,0,0,.4)}
-  #t-jump{position:absolute;right:24px;bottom:34px;width:96px;height:96px;border-radius:50%;pointer-events:auto;
-    background:rgba(255,170,70,.28);border:2px solid rgba(255,196,110,.65);color:#fff;font-weight:800;font-size:13px;
-    letter-spacing:2px;display:flex;align-items:center;justify-content:center;touch-action:none}
-  #t-jump:active{background:rgba(255,170,70,.5)}
-  #t-pause{position:absolute;right:14px;top:96px;width:44px;height:44px;border-radius:12px;pointer-events:auto;
-    background:rgba(14,13,12,.62);border:1px solid var(--panel-border);color:var(--text);font-size:16px;
-    display:flex;align-items:center;justify-content:center}
+  .tbtn{position:absolute;pointer-events:auto;border-radius:16px;display:flex;align-items:center;justify-content:center;
+    background:rgba(20,16,12,.5);border:1px solid rgba(255,190,110,.4);color:var(--text);font-weight:800;font-size:13px;
+    letter-spacing:1px;touch-action:none;backdrop-filter:blur(4px)}
+  .tbtn:active,.tbtn.held{background:rgba(255,171,61,.4)}
+  #t-left{left:16px;bottom:20px;width:86px;height:86px}
+  #t-right{left:112px;bottom:20px;width:86px;height:86px}
+  #t-gas{right:16px;bottom:118px;width:86px;height:86px;border-radius:50%}
+  #t-brake{right:16px;bottom:20px;width:86px;height:86px;border-radius:50%}
+  #t-pb{right:112px;bottom:20px;width:86px;height:60px;font-size:11px}
+  #t-lean{position:absolute;bottom:120px;left:50%;transform:translateX(-50%);display:none;gap:14px;pointer-events:auto}
+  body.airborne #t-lean{display:flex}
+  #t-leanf,#t-leanb{width:96px;height:56px;position:static}
+  #t-pause{position:absolute;right:14px;top:110px;width:42px;height:42px;border-radius:12px;pointer-events:auto;font-size:15px}
   body.touch #hud-bl{display:none}
-  @media (max-width:720px){
+  @media (max-width:760px){
     #hud-tr{display:none}
-    #hud-tl{min-width:0;padding:8px 10px}
+    #hud-tl{min-width:0;padding:8px 10px;top:10px;left:10px}
     #hud-tl .stats{gap:10px}
-    #hud-tl .stats b{font-size:14px}
-    #hud-tc{top:12px;padding:5px 14px}
-    #st-time{font-size:20px}
-    #hud-tl{top:10px;left:10px}
+    #hud-tl .stats b{font-size:13px}
+    #hud-tc{top:10px;padding:5px 12px;min-width:0}
+    #st-score{font-size:18px}
+    #hud-br{bottom:10px;right:10px;padding:6px 8px 4px}
+    #speedo{display:none}
+    #spd-val{font-size:20px}
     .controls{display:none}
+    #garage-top{top:8px}
+    #g-stats .gs{min-width:96px}
+    .vcard{width:92px}
   }
 </style>
 </head>
@@ -172,101 +232,146 @@
   <div id="hud-tl" class="panel">
     <div class="who">
       <img id="avatar" alt="" src="https://github.com/rhozyn.png?size=96">
-      <div><div id="hud-user">@rhozyn</div><div id="hud-sub">GitHub contribution world</div></div>
+      <div><div id="hud-user">@rhozyn</div><div id="hud-sub">contribution world · stunt run</div></div>
     </div>
     <div class="stats">
-      <div><span>CHECKPOINT</span><b id="st-cp">0<em>/0</em></b></div>
-      <div><span>COINS</span><b id="st-coins">0<em>/0</em></b></div>
-      <div><span>FALLS</span><b id="st-falls">0</b></div>
+      <div><span>CONTRIBS</span><b id="st-total">0</b></div>
+      <div><span>ACTIVE DAYS</span><b id="st-days">0</b></div>
+      <div><span>BIGGEST DAY</span><b id="st-max">0</b></div>
+    </div>
+    <div id="dmg-row">
+      <div class="lbl">DAMAGE</div>
+      <div id="dmg-bar"><div id="dmg-fill"></div></div>
+      <div id="dmg-val">0%</div>
     </div>
   </div>
+
   <div id="hud-tc" class="panel">
-    <div class="lbl">TIME</div>
-    <div id="st-time">0:00.0</div>
+    <div class="lbl">RUN SCORE</div>
+    <div id="st-score">0</div>
+    <div id="tc-sub">BEST JUMP <b id="st-best">0 m</b> · TOP <b id="st-top">0</b> km/h</div>
   </div>
+
+  <div id="airbox">AIR <b id="air-time">0.0s</b> · PITCH <b id="air-flip">0°</b></div>
+
   <div id="hud-tr" class="panel">
-    <div class="lbl">CONTRIBUTION MAP</div>
-    <canvas id="minimap" width="266" height="36"></canvas>
-    <div id="map-info"><span id="map-progress">0%</span><span id="map-user">@rhozyn</span></div>
+    <div class="lbl">CONTRIBUTION WORLD</div>
+    <canvas id="minimap" width="252" height="118"></canvas>
+    <div id="mm-info"><span id="mm-zone">START GATE</span><span id="mm-dist"></span></div>
   </div>
+
+  <div id="hud-br" class="panel">
+    <canvas id="speedo" width="150" height="86"></canvas>
+    <div id="spd-row"><span id="spd-val">0</span><span class="lbl">KM/H</span></div>
+  </div>
+
   <div id="hud-bl" class="panel">
-    <b>Move</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <b>Jump</b> <kbd>Space</kbd> ·
-    <b>Look</b> Mouse · <b>Zoom</b> Wheel<br>
-    <b>Respawn</b> <kbd>R</kbd> · <b>Pause</b> <kbd>Esc</kbd> · <b>Sound</b> <kbd>M</kbd>
+    <b>Throttle / Brake</b> <kbd>W</kbd><kbd>S</kbd> · <b>Steer</b> <kbd>A</kbd><kbd>D</kbd> · <b>Handbrake</b> <kbd>Space</kbd><br>
+    <b>In air</b> <kbd>W</kbd><kbd>S</kbd> pitch · <b>Camera</b> <kbd>C</kbd> · <b>Reset</b> <kbd>R</kbd> ·
+    <b>Pause</b> <kbd>Esc</kbd> · <b>Sound</b> <kbd>M</kbd>
   </div>
+
   <div id="toast"></div>
   <div id="count"></div>
 </div>
 
 <div id="touch">
-  <div id="joy"><div id="joy-knob"></div></div>
-  <div id="t-jump">JUMP</div>
-  <div id="t-pause">II</div>
+  <div id="t-left" class="tbtn">◀</div>
+  <div id="t-right" class="tbtn">▶</div>
+  <div id="t-gas" class="tbtn">GAS</div>
+  <div id="t-brake" class="tbtn">BRAKE</div>
+  <div id="t-pb" class="tbtn">HANDBRAKE</div>
+  <div id="t-lean">
+    <div id="t-leanf" class="tbtn">NOSE ▼</div>
+    <div id="t-leanb" class="tbtn">NOSE ▲</div>
+  </div>
+  <div id="t-pause" class="tbtn">II</div>
 </div>
 
 <div id="start" class="overlay dark">
   <div class="wrap">
-    <div class="kicker">ROBLOX-STYLE OBBY · BUILT FROM GITHUB CONTRIBUTIONS</div>
-    <h1>CONTRIBUTION<span>OBBY</span></h1>
-    <p class="lead">Every day in a GitHub contribution graph becomes a platform. Every week becomes a checkpoint.
-      Type any username and the canyon is rebuilt live from their graph — higher contributions climb higher,
-      gold towers carry coins, and the busiest days spin with kill-bars.</p>
+    <div class="kicker">HYPER-REAL STUNT DRIVING · BUILT FROM GITHUB CONTRIBUTIONS</div>
+    <h1>CONTRIBUTION<span>STUNT</span></h1>
+    <p class="lead">A whole year of commits, rebuilt as a photoreal valley. Pick a machine, climb aboard the
+      ski-jump tower, drop the throttle and fly. Every landing bites — crumple zones, smoke, fire and all.
+      Type any username and the world is rebuilt from their graph.</p>
     <div class="userbox">
       <span class="at">@</span>
       <input id="ghuser" value="rhozyn" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="39" aria-label="GitHub username">
-      <button id="btn-build" class="btn primary">BUILD WORLD &amp; PLAY</button>
+      <button id="btn-build" class="btn primary">BUILD WORLD &amp; CHOOSE RIDE</button>
     </div>
     <div id="start-msg">Loading default graph…</div>
     <div id="start-stats">
-      <div class="stat"><b id="ss-plat">–</b><span>PLATFORMS</span></div>
-      <div class="stat"><b id="ss-contrib">–</b><span>CONTRIBUTIONS</span></div>
-      <div class="stat"><b id="ss-cp">–</b><span>CHECKPOINTS</span></div>
-      <div class="stat"><b id="ss-coins">–</b><span>COINS</span></div>
+      <div class="stat"><b id="ss-total">–</b><span>CONTRIBUTIONS</span></div>
+      <div class="stat"><b id="ss-days">–</b><span>ACTIVE DAYS</span></div>
+      <div class="stat"><b id="ss-max">–</b><span>BIGGEST DAY</span></div>
+      <div class="stat"><b id="ss-weeks">–</b><span>WEEKS</span></div>
     </div>
     <div class="controls">
-      <div><b>W A S D</b> — run</div><div><b>Space</b> — jump</div>
-      <div><b>Mouse</b> — orbit camera</div><div><b>Wheel</b> — zoom</div>
-      <div><b>R</b> — back to checkpoint</div><div><b>Esc</b> — pause</div>
+      <div><b>W / S</b> — throttle / brake</div><div><b>A / D</b> — steer</div><div><b>Space</b> — handbrake</div>
+      <div><b>W / S in air</b> — pitch (flips!)</div><div><b>C</b> — camera</div><div><b>R</b> — reset to tower</div>
     </div>
-    <button id="btn-play" class="btn primary" style="display:none">ENTER THE OBBY</button>
-    <div class="fineprint">A photorealistic world rendered in real time with Three.js · no assets, everything procedural</div>
+    <div class="fineprint">Rendered in real time with Three.js · no downloads, everything procedural · damage model with real crumple deformation</div>
   </div>
 </div>
 
 <div id="loading" class="overlay dark hidden">
   <div class="wrap">
     <h2>GENERATING WORLD</h2>
-    <div id="load-step">Waking up the canyon…</div>
+    <div id="load-step">Waking up the valley…</div>
     <div id="load-bar"><div id="load-fill"></div></div>
     <div id="load-tip"></div>
   </div>
 </div>
 
+<div id="garage">
+  <div id="garage-top">
+    <div class="kicker g-el">CHOOSE YOUR MACHINE</div>
+    <div id="g-name" class="g-el">—</div>
+    <div id="g-desc" class="g-el">—</div>
+    <div id="g-stats" class="g-el"></div>
+  </div>
+  <div id="garage-bottom">
+    <div class="arrows g-el"><button id="g-prev">◀</button><button id="g-next">▶</button></div>
+    <div id="g-cards" class="g-el" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"></div>
+    <div class="arrows g-el" style="visibility:hidden"><button>◀</button><button>▶</button></div>
+  </div>
+  <div id="g-nav">
+    <button id="btn-go" class="btn green g-el">START ENGINE</button>
+  </div>
+  <div class="g-hint g-el"><kbd>←</kbd><kbd>→</kbd> switch vehicle · <kbd>Enter</kbd> start engine · the car is waiting on the tower platform</div>
+</div>
+
 <div id="pause" class="overlay dark hidden">
   <div class="wrap">
     <h2>PAUSED</h2>
-    <div class="sub">The canyon waits. Click resume to jump back in.</div>
+    <div class="sub">Engine idling on the contribution ridge.</div>
     <div class="row-btns">
       <button id="btn-resume" class="btn primary">RESUME</button>
-      <button id="btn-restart" class="btn ghost">RESTART RUN</button>
+      <button id="btn-endrun" class="btn ghost">END RUN</button>
+      <button id="btn-restart" class="btn ghost">BACK TO GARAGE</button>
       <button id="btn-menu" class="btn ghost">NEW USER</button>
     </div>
   </div>
 </div>
 
-<div id="win" class="overlay dark hidden">
+<div id="results" class="overlay dark hidden">
   <div class="wrap">
-    <div class="kicker">COURSE COMPLETE</div>
-    <h2 id="win-title">YOU MADE IT!</h2>
-    <div class="sub" id="win-sub">Every contribution conquered.</div>
+    <div class="kicker" id="res-kicker">RUN COMPLETE</div>
+    <h2 id="res-title">NICE DRIVING</h2>
+    <div class="sub" id="res-sub">Here is how your run went.</div>
     <div class="bigstats">
-      <div><b id="win-time">0:00.0</b><span>TIME</span></div>
-      <div><b id="win-coins">0/0</b><span>COINS</span></div>
-      <div><b id="win-falls">0</b><span>FALLS</span></div>
+      <div><b id="res-score">0</b><span>SCORE</span></div>
+      <div><b id="res-jump">0 m</b><span>BEST JUMP</span></div>
+      <div><b id="res-air">0.0s</b><span>AIR TIME</span></div>
+      <div><b id="res-flips">0</b><span>FLIPS</span></div>
+      <div><b id="res-top">0</b><span>TOP KM/H</span></div>
+      <div><b id="res-dmg">0%</b><span>DAMAGE</span></div>
     </div>
     <div class="row-btns">
-      <button id="btn-again" class="btn primary">RUN AGAIN</button>
-      <button id="btn-win-menu" class="btn ghost">NEW USER</button>
+      <button id="btn-fix" class="btn primary">FIX &amp; DRIVE AGAIN</button>
+      <button id="btn-garage2" class="btn ghost">GARAGE</button>
+      <button id="btn-menu2" class="btn ghost">NEW USER</button>
     </div>
   </div>
 </div>
