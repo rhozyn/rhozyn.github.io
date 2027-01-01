@@ -290,13 +290,13 @@ const W = {
   cell: 7,
   ridgeX0: -40,                 // x of week-0 cell edge; ridge runs +x
   platX0: -406, platX1: -396, platY: 52,     // start platform (top of tower)
-  inrunX0: -396, inrunX1: -290, inrunDrop: 36, // 52 -> 16, profile t^1.4
-  lipX0: -290, lipX1: -281, lipRise: 1.6,    // 16 -> 17.6, kicks up ~11°
+  inrunX0: -396, inrunX1: -290, inrunDrop: 36, // 52 -> 16 nominal drop
+  lipX0: -290, lipX1: -281, lipRise: 1.6, lipSlope: 0.26, // cubic spine -> lip, launch ~14.6°
   gapX1: -269,                                  // landing hill starts here
   hillX0: -269, hillX1: -129, hillTop: 16.0, hillBase: 0.8, hillExp: 3.1,
   hillHalfW: 19, hillFall: 26,
   runX1: -55,                                    // outrun ends, valley begins
-  inrunHalfW: 6.5, inrunFall: 1.6,
+  inrunHalfW: 8.0, inrunFall: 5.0,
   lipWorldX: -281,                               // jump distance datum
   kPoint: 48,                                    // K-point, meters from lip
   spawnX: -400, spawnY: 52
@@ -313,16 +313,21 @@ const World = {
   built: false
 };
 
-/* corridor surface heights (null when outside) */
+/* corridor surface heights (null when outside).
+   The in-run + lip is ONE cubic-Hermite spine (C² continuous): flat at the
+   platform, ~27° accelerating drop, soft valley, launch kick at the lip.
+   The old t^1.4 / u^1.15 pair met in a concave slope break (-25° -> 0° within
+   half a metre) that slammed every car coming down the track. */
 function structInrun(x) {
   if (x >= W.platX0 && x < W.inrunX0) return W.platY;
-  if (x >= W.inrunX0 && x <= W.inrunX1) {
-    const t = (x - W.inrunX0) / (W.inrunX1 - W.inrunX0);
-    return W.platY - W.inrunDrop * Math.pow(t, 1.4);
-  }
-  if (x > W.lipX0 && x <= W.lipX1) {
-    const u = (x - W.lipX0) / (W.lipX1 - W.lipX0);
-    return (W.platY - W.inrunDrop) + W.lipRise * Math.pow(u, 1.15);
+  if (x >= W.inrunX0 && x <= W.lipX1) {
+    const L = W.lipX1 - W.inrunX0;                  // 115 m spine
+    const t = (x - W.inrunX0) / L;
+    const h0 = W.platY;                            // 52 m at the platform
+    const h1 = W.platY - W.inrunDrop + W.lipRise;  // 17.6 m at the lip tip
+    const t2 = t * t, t3 = t2 * t;
+    // Hermite basis with zero slope at the platform end (m0 = 0):
+    return h0 * (2 * t3 - 3 * t2 + 1) + h1 * (3 * t2 - 2 * t3) + (W.lipSlope * L) * (t3 - t2);
   }
   return null;
 }
@@ -460,12 +465,12 @@ function initRenderer() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xcdb697, 0.00115);
+  scene.fog = new THREE.FogExp2(0xcdb697, 0.00102);
 
   camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 6500);
   camera.position.set(W.spawnX - 20, W.platY + 12, 26);
@@ -524,8 +529,8 @@ function initRenderer() {
     pmrem.dispose();
   } catch (e) { console.warn("env map failed", e); }
 
-  // lights
-  sunLight = new THREE.DirectionalLight(0xffe0b4, 2.55);
+  // lights — warm key (sun), cool fill from the opposite side, sky bounce
+  sunLight = new THREE.DirectionalLight(0xffe0b4, 2.7);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   const sc = sunLight.shadow.camera;
@@ -534,7 +539,10 @@ function initRenderer() {
   sunLight.shadow.normalBias = 0.6;
   scene.add(sunLight);
   scene.add(sunLight.target);
-  hemiLight = new THREE.HemisphereLight(0xbdd7f7, 0x6f5f47, 0.55);
+  const fillLight = new THREE.DirectionalLight(0xa9c6ee, 0.5);
+  fillLight.position.set(180, 140, 240);
+  scene.add(fillLight);
+  hemiLight = new THREE.HemisphereLight(0xbdd7f7, 0x6f5f47, 0.78);
   scene.add(hemiLight);
 }
 
@@ -550,31 +558,48 @@ function nextFrame() { return new Promise(r => requestAnimationFrame(() => r()))
 
 function makeDetailTexture() {
   const cv = document.createElement("canvas");
-  cv.width = cv.height = 512;
+  cv.width = cv.height = 1024;
   const g = cv.getContext("2d");
-  g.fillStyle = "#f2efe8";
-  g.fillRect(0, 0, 512, 512);
   const rng = mulberry32(1234);
-  for (let i = 0; i < 9000; i++) {
-    const x = rng() * 512, y = rng() * 512, s = rng() * 2.4 + 0.4;
-    const v = 120 + Math.floor(rng() * 110);
-    g.fillStyle = `rgba(${v},${v - 8},${v - 22},${0.05 + rng() * 0.09})`;
-    g.fillRect(x, y, s, s * (0.6 + rng()));
-  }
-  for (let i = 0; i < 26; i++) { // soft patches
-    const x = rng() * 512, y = rng() * 512, r = 24 + rng() * 70;
+  g.fillStyle = "#f2efe8";
+  g.fillRect(0, 0, 1024, 1024);
+  // broad tonal patches — read as natural variation from a distance
+  for (let i = 0; i < 34; i++) {
+    const x = rng() * 1024, y = rng() * 1024, r = 60 + rng() * 190;
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    const dark = rng() > 0.5;
-    gr.addColorStop(0, dark ? "rgba(96,88,70,0.10)" : "rgba(255,252,240,0.10)");
+    gr.addColorStop(0, rng() > 0.5 ? "rgba(92,86,68,0.10)" : "rgba(255,252,240,0.10)");
     gr.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = gr;
     g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  // mid-scale mottling — dirt and grass clusters
+  for (let i = 0; i < 950; i++) {
+    const x = rng() * 1024, y = rng() * 1024, r = 2 + rng() * 9;
+    const v = 148 + Math.floor(rng() * 72);
+    g.fillStyle = `rgba(${v},${v - 6},${v - 20},${0.05 + rng() * 0.08})`;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  // fine gravel speckle
+  for (let i = 0; i < 16000; i++) {
+    const x = rng() * 1024, y = rng() * 1024, s = rng() * 2.6 + 0.5;
+    const v = 118 + Math.floor(rng() * 112);
+    g.fillStyle = `rgba(${v},${v - 8},${v - 22},${0.06 + rng() * 0.10})`;
+    g.fillRect(x, y, s, s * (0.6 + rng()));
+  }
+  // faint wind cracks / worn lines
+  g.lineWidth = 1;
+  for (let i = 0; i < 110; i++) {
+    let x = rng() * 1024, y = rng() * 1024;
+    g.strokeStyle = `rgba(96,90,74,${0.05 + rng() * 0.07})`;
+    g.beginPath(); g.moveTo(x, y);
+    for (let s = 0; s < 5; s++) { x += (rng() - 0.5) * 48; y += (rng() - 0.5) * 48; g.lineTo(x, y); }
+    g.stroke();
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set((W.x1 - W.x0) / 26, (W.z1 - W.z0) / 26);
   tex.encoding = THREE.sRGBEncoding;
-  tex.anisotropy = 4;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   return tex;
 }
 
@@ -643,8 +668,9 @@ function buildTerrainMesh() {
         cC.setHex(ZONE_COLORS.rock);
         base.lerp(cC, smoothstep(0.5, 0.85, slope) * 0.85);
       }
-      // brightness jitter
-      const jit = 0.94 + rng() * 0.12;
+      // brightness: fine jitter + broad macro patches (kills the flat look)
+      const macro = fbm2(World.noiseB, x * 0.014, z * 0.014, 3, 2.1, 0.55);
+      const jit = 0.9 + rng() * 0.1 + (macro - 0.5) * 0.17;
       col[id * 3] = base.r * jit; col[id * 3 + 1] = base.g * jit; col[id * 3 + 2] = base.b * jit;
     }
   }
@@ -1386,11 +1412,11 @@ function buildCarMesh(v) {
   const Hb = v.body === "monster" ? 1.95 : (v.body === "trophy" ? 1.5 : v.body === "super" ? 1.02 : v.body === "ev" ? 1.06 : 1.12);
 
   const paintMat = new THREE.MeshPhysicalMaterial({
-    color: v.color, metalness: 0.62, roughness: 0.3,
-    clearcoat: 1.0, clearcoatRoughness: 0.14, envMapIntensity: 1.15
+    color: v.color, metalness: 0.62, roughness: 0.28,
+    clearcoat: 1.0, clearcoatRoughness: 0.1, envMapIntensity: 1.4
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0d141c, metalness: 0.35, roughness: 0.08, envMapIntensity: 1.6, clearcoat: 0.6
+    color: 0x0d141c, metalness: 0.35, roughness: 0.06, envMapIntensity: 1.9, clearcoat: 0.8
   });
   const trimMat = new THREE.MeshStandardMaterial({ color: v.accent, roughness: 0.55, metalness: 0.3 });
 
@@ -1718,7 +1744,7 @@ function stepCar(dt) {
       ws.compRate = vx * down.x + vy * down.y + vz * down.z;
       // spring + damper + progressive bumpstop
       let fn = v.k * ws.comp + v.damp * clamp(ws.compRate, -8, 8);
-      if (ws.comp > v.travel * 0.82) fn += v.k * 6 * (ws.comp - v.travel * 0.82);
+      if (ws.comp > v.travel * 0.82) fn += v.k * 4 * (ws.comp - v.travel * 0.82);
       fn = clamp(fn, 0, v.k * v.travel * 3 + v.mass * 9.81);
       ws.fn = fn;
       ws.grounded = true;
@@ -1740,6 +1766,13 @@ function stepCar(dt) {
       const hHere = World.sample(cwx, cwz);
       World.normal(cwx, cwz, _n1);
       const n = _n1;
+      // The in-run corridor is flat across z by construction (the mask is 1
+      // there), but the baked normals near the embankment edge are corrupted by
+      // the height cliff (central differences straddle a ~40 m drop). Zero the
+      // z-tilt inside the corridor so tire forces never get a phantom side push.
+      if (structInrun(cwx) !== null && Math.abs(cwz) < W.inrunHalfW) {
+        _n1.z = 0; _n1.normalize();
+      }
       // contact point slightly below wheel centre
       const cx = cwx, cy = hHere, cz = cwz;
       // wheel direction with steering (front wheels)
@@ -1889,9 +1922,9 @@ function chassisCollisions(dt, acc) {
   const v = Car.def;
   const L = v.wb + 1.55, Wd = v.track + 0.3;
   const pts = [
-    [L / 2 - 0.15, 0.1, Wd / 2 - 0.2], [L / 2 - 0.15, 0.1, -(Wd / 2 - 0.2)],
-    [-L / 2 + 0.15, 0.1, Wd / 2 - 0.2], [-L / 2 + 0.15, 0.1, -(Wd / 2 - 0.2)],
-    [0, 0.05, 0],
+    [L / 2 - 0.15, 0.25, Wd / 2 - 0.2], [L / 2 - 0.15, 0.25, -(Wd / 2 - 0.2)],
+    [-L / 2 + 0.15, 0.25, Wd / 2 - 0.2], [-L / 2 + 0.15, 0.25, -(Wd / 2 - 0.2)],
+    [0, 0.18, 0],
     [L / 2 - 0.3, 0.55, 0], [-L / 2 + 0.3, 0.55, 0],
     [0.2, v.body === "monster" ? 1.9 : 1.15, 0], [-L / 2 + 0.5, v.body === "monster" ? 1.8 : 1.1, 0]
   ];
@@ -2641,12 +2674,18 @@ function setupInput() {
   const bind = (id, prop) => {
     const el = $(id);
     if (!el) return;
-    const on = e => { e.preventDefault(); el.classList.add("held"); touchState[prop] = true; };
+    const on = e => {
+      e.preventDefault();
+      // Capture the pointer so pointerup still lands on this button even if the
+      // finger slides off — makes multi-touch (steer + gas together) reliable on
+      // iOS/Android; without it a lost pointer can stick the button held.
+      if (el.setPointerCapture && e.pointerId !== undefined) { try { el.setPointerCapture(e.pointerId); } catch (_) {} }
+      el.classList.add("held"); touchState[prop] = true;
+    };
     const off = e => { e.preventDefault(); el.classList.remove("held"); touchState[prop] = false; };
     el.addEventListener("pointerdown", on);
     el.addEventListener("pointerup", off);
     el.addEventListener("pointercancel", off);
-    el.addEventListener("pointerleave", off);
   };
   const touchState = setupInput.touch = {};
   bind("t-left", "left"); bind("t-right", "right");
@@ -2660,6 +2699,19 @@ function setupInput() {
   if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
     document.body.classList.add("touch");
   }
+
+  // iOS/Safari only allow an AudioContext to start inside a user gesture. Unlock
+  // audio on the first interaction anywhere (the build button also does this, but a
+  // player may tap a touch control first), then stop listening.
+  const unlockAudio = () => {
+    Snd.init(); Snd.resume();
+    window.removeEventListener("pointerdown", unlockAudio);
+    window.removeEventListener("touchstart", unlockAudio);
+    window.removeEventListener("keydown", unlockAudio);
+  };
+  window.addEventListener("pointerdown", unlockAudio);
+  window.addEventListener("touchstart", unlockAudio);
+  window.addEventListener("keydown", unlockAudio);
 }
 
 function pollInput() {
@@ -2896,6 +2948,41 @@ async function refreshStartStats() {
   }
 }
 
+/* deterministic headless physics stepping (verification hook): runs stepCar at a
+   fixed 180 Hz without rendering, so a full track run verifies in <1 s wall time */
+function simulate(seconds, opts) {
+  opts = opts || {};
+  const h = 1 / 180;
+  const n = Math.max(1, Math.round(seconds / h));
+  const saveState = Game.state;
+  Game.state = "play";
+  const events = [];
+  let lastDmg = Car.damage;
+  for (let i = 0; i < n; i++) {
+    Input.throttle = opts.throttle !== undefined ? opts.throttle : 1;
+    Input.brake = opts.brake || 0;
+    Input.steer = opts.steer || 0;
+    Input.handbrake = !!opts.handbrake;
+    stepCar(h);
+    if (Car.damage > lastDmg + 0.05) {
+      events.push({ t: +(i * h).toFixed(2), x: +Car.pos.x.toFixed(1), y: +Car.pos.y.toFixed(1), z: +Car.pos.z.toFixed(1), dmg: +Car.damage.toFixed(1) });
+      lastDmg = Car.damage;
+      if (events.length >= 60) break;
+    }
+    if (Car.wrecked) break;
+  }
+  Game.state = saveState;
+  Input.throttle = 0; Input.brake = 0; Input.steer = 0; Input.handbrake = false;
+  return {
+    events,
+    damage: +Car.damage.toFixed(1),
+    pos: { x: +Car.pos.x.toFixed(1), y: +Car.pos.y.toFixed(1), z: +Car.pos.z.toFixed(1) },
+    speedKmh: Math.round(Car.speed * 3.6),
+    grounded: Car.grounded,
+    wrecked: !!Car.wrecked
+  };
+}
+
 /* =====================================================================
    MAIN LOOP
    ===================================================================== */
@@ -3006,13 +3093,22 @@ function boot() {
   setupFlow();
   buildGarageCards();
   loadRecords();
-  window.addEventListener("resize", () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  const onResize = () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
+    renderer.setSize(w, h);
+  };
+  window.addEventListener("resize", onResize);
+  // iOS Safari fires orientationchange before innerWidth/Height settle and the
+  // rotation animation shifts the viewport — re-measure once it lands.
+  window.addEventListener("orientationchange", () => setTimeout(onResize, 150));
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && (Game.state === "play" || Game.state === "countdown")) pauseGame(true);
+    if (document.hidden) {
+      if (Game.state === "play" || Game.state === "countdown") pauseGame(true);
+    } else {
+      Snd.resume(); // iOS suspends the AudioContext in the background — resume on return
+    }
   });
   refreshStartStats();
 
@@ -3025,7 +3121,7 @@ function boot() {
     }); }, 300);
   }
   window.__GAME = { Game, Car, World, VEHICLES, W };
-  window.__GAME.api = { selectVehicle, startCountdown, pauseGame, endRun, buildAndPlay, respawnCarAtTower, resetRunStats };
+  window.__GAME.api = { selectVehicle, startCountdown, pauseGame, endRun, buildAndPlay, respawnCarAtTower, resetRunStats, simulate, stepCar };
   requestAnimationFrame(t => { lastT = t / 1000; requestAnimationFrame(frame); });
 }
 
